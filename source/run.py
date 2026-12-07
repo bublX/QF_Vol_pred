@@ -145,7 +145,7 @@ def process(config: Config) -> None:
     processor.process_all(config.data.raw_file)
 
 
-def run(config: Config) -> pd.DataFrame:
+def run(config: Config, *, predictions_path: Path | None = None) -> pd.DataFrame:
     """
     Обучить модель для каждого тикера и сохранить метрики на тесте.
 
@@ -153,6 +153,8 @@ def run(config: Config) -> pd.DataFrame:
     ----------
     config : Config
         Конфиг эксперимента
+    predictions_path : Path | None
+        Необязательный CSV с датами, фактическими значениями и прогнозами теста
 
     Returns
     -------
@@ -215,6 +217,7 @@ def run(config: Config) -> pd.DataFrame:
     calculator = MetricsCalculator(metrics)
     y_true_dict = {}
     y_pred_dict = {}
+    predictions = []
 
     for ticker, (X_train, X_valid, X_test, y_train, y_valid, y_test) in splits.items():
         model = get_model(model_name, config.model.params)
@@ -235,6 +238,16 @@ def run(config: Config) -> pd.DataFrame:
 
         y_true_dict[ticker] = y_test.values
         y_pred_dict[ticker] = model.predict(X_test)
+
+        if predictions_path is not None:
+            predictions.append(
+                pd.DataFrame({
+                    "ticker": ticker,
+                    "feature_date": df.loc[y_test.index, "date"],
+                    "actual": y_true_dict[ticker],
+                    "prediction": y_pred_dict[ticker],
+                })
+            )
 
         logger.success(f"{ticker}: обучено")
 
@@ -270,7 +283,17 @@ def run(config: Config) -> pd.DataFrame:
         summary = pd.concat([previous, summary], ignore_index=True)
 
     summary.to_csv(summary_path, index=False)
-    
+
+    if predictions_path is not None:
+        forecast_table = pd.concat(predictions, ignore_index=True)
+        dates = rv_matrix["date"]
+        next_dates = dates.shift(-1).set_axis(dates)
+        forecast_table.insert(
+            2, "target_date", forecast_table["feature_date"].map(next_dates)
+        )
+        predictions_path.parent.mkdir(parents=True, exist_ok=True)
+        forecast_table.to_csv(predictions_path, index=False)
+
     logger.success(f"Результаты сохранены: {reports_dir / f'{name}_results.csv'}")
 
     return df_results

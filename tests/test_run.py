@@ -56,6 +56,26 @@ def test_run_saves_results(config_path, tmp_path, model_yaml, file_name):
     assert np.allclose(saved[metrics], df[metrics])
 
 
+def test_run_exports_predictions_with_the_next_observed_date(config_path, tmp_path):
+    matrix_path = tmp_path / "processed" / "rv_matrix.csv"
+    matrix = pd.read_csv(matrix_path).query("date != '2022-01-04'")
+    matrix.to_csv(matrix_path, index=False)
+    config = load_config(config_path("model: {name: har}\nfeatures: {feature_set: har}"))
+    export = tmp_path / "predictions.csv"
+
+    run(config, predictions_path=export)
+
+    predictions = pd.read_csv(export)
+    first = predictions.iloc[0]
+    assert first["ticker"] == "AAA"
+    assert first["feature_date"] == "2022-01-03"
+    assert first["target_date"] == "2022-01-05"
+    assert first["actual"] == pytest.approx(
+        np.sqrt(matrix.loc[matrix["date"] == "2022-01-05", "AAA_RV"].iloc[0])
+    )
+    assert np.isfinite(predictions["prediction"]).all()
+
+
 def _spy_fits(monkeypatch):
     """
     Подменить get_model в run.py: каждый вызов fit записывается в список.
