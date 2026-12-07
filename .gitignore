@@ -8,9 +8,10 @@ venv/
 .pytest_cache/
 .coverage
 /data/*
-!/data/raw
+!/data/raw/
+/data/raw/*
+!/data/raw/prices_1m_2014_2025.csv
 !/data/README.md
-!/data/archives/
 *.xlsx
 *.parquet
 *.db

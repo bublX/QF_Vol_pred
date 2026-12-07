@@ -20,7 +20,18 @@
 
 ### Установка
 
+Установите Git LFS перед клонированием. На macOS через Homebrew выполните
+`brew install git-lfs`. Для Linux и Windows следуйте
+[инструкции по установке Git LFS](https://docs.github.com/en/repositories/working-with-files/managing-large-files/installing-git-large-file-storage).
+
 ```bash
+git lfs install
+```
+
+После клонирования или переключения на ветку с данными выполните из корня проекта.
+
+```bash
+git lfs pull
 uv sync --locked
 ```
 
@@ -36,22 +47,21 @@ uv run ruff format .    # форматирование
 
 Все команды запускаются из корня проекта.
 
-Комплектный архив минутных цен хранится в `data/archives/1m_2014_2025/`.
-Этап `prepare` распаковывает нужный CSV и проверяет его структуру; если CSV уже
-существует, он проверяется и используется повторно. Повторное скачивание не требуется.
-Описание исходника и ручная распаковка — в [инструкции по данным](data/README.md).
+Минутные цены находятся в `data/raw/prices_1m_2014_2025.csv`. После
+`git lfs pull` можно сразу запускать обработку. Подробнее о наборе
+и этапе `prepare` — в [инструкции по данным](data/README.md).
 
 В командах замените `<experiment>` именем выбранного YAML-файла из `configs/`.
 Имена файлов и параметры экспериментов могут меняться; общие значения
 наследуются из `configs/default.yaml`.
 
 ```bash
-uv run python main.py --config "configs/<experiment>.yaml" --stage prepare  # -> data.raw_dir / data.raw_file
 uv run python main.py --config "configs/<experiment>.yaml" --stage process  # -> processing.processed_dir
 uv run python main.py --config "configs/<experiment>.yaml"                  # stage train -> output.reports_dir / <output.name>_results.csv
 ```
 
-Для скачивания другого набора настройте секцию `data` и выполните `--stage load`.
+Для скачивания другого набора задайте отдельный путь через `data.raw_dir` и
+`data.raw_file`, затем выполните `--stage load`.
 Параметр `data.source_interval` передаётся бирже как код интервала свечей MOEX ISS;
 выбирайте поддерживаемый биржей интервал. Произвольные минутные интервалы
 формируются локально на этапе `process`.
@@ -71,7 +81,7 @@ uv run python main.py --config "configs/<experiment>.yaml"                  # st
 
 ## Настройка обработки данных
 
-Исходный архив содержит минутные цены закрытия, без остальных полей OHLCV.
+Исходный CSV содержит минутные цены закрытия.
 `data.source_interval` обозначает длительность исходных свечей в минутах при
 агрегации, `data.interval` — длительность итоговых баров. Для комплектных минуток
 оставьте `source_interval: 1` и выберите, например, `interval: 3`, `5` или `15`.
@@ -193,7 +203,7 @@ QF_Vol_pred/
 │   ├── run.py                       # Этапы prepare / load / process / train
 │   │
 │   ├── data_processors/             # Обработка данных
-│   │   ├── dataset_preparer.py      # Подготовка CSV из комплектного архива
+│   │   ├── dataset_preparer.py      # Проверка CSV и распаковка локального ZIP
 │   │   ├── data_loader.py           # Загрузка данных с MOEX ISS API
 │   │   ├── bar_aggregator.py        # Агрегация цен в заданный минутный интервал
 │   │   ├── data_processor.py        # Порядок обработки и расчёт RV
@@ -230,8 +240,7 @@ QF_Vol_pred/
 │
 ├── data/
 │   ├── README.md                    # Подготовка и описание структуры
-│   ├── archives/1m_2014_2025/       # Исходный ZIP (в Git)
-│   ├── raw/1m_2014_2025/            # Распакованные минутные цены (локально)
+│   ├── raw/prices_1m_2014_2025.csv  # Минутные цены (Git LFS)
 │   └── processed/                   # Производные наборы (локально)
 │       └── <dataset>/              # Каталог из processing.processed_dir
 │
