@@ -12,7 +12,12 @@ from source.run import run
 from source.utils.metrics import MetricsCalculator
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO_EXPERIMENTS = {"har_5m": "HAR", "xgb_5m": "XGBoost"}
+DEMO_EXPERIMENTS = {
+    "har_5m": "HAR",
+    "xgb_5m": "XGBoost",
+    "rf_5m": "Random Forest",
+    "lgbm_5m": "LightGBM",
+}
 
 
 def export_data() -> Path:

@@ -23,7 +23,12 @@ interface ForecastPanelProps {
   forecasts: Point[];
 }
 
-const modelColors: Record<string, string> = { har: "violet.7", xgb: "teal.7" };
+const modelColors: Record<string, string> = {
+  har: "violet.7",
+  xgb: "teal.7",
+  rf: "orange.8",
+  lgbm: "pink.7",
+};
 const ForecastChart = lazy(async () => ({ default: (await import("@mantine/charts")).LineChart }));
 
 function modelColor(id: string) {
@@ -42,7 +47,9 @@ function csvUrl(points: Point[], experiments: Experiment[]) {
 export function ForecastPanel({
   ticker, tickers, onTickerChange, experiments, forecasts,
 }: ForecastPanelProps) {
-  const [visibleModels, setVisibleModels] = useState(experiments.map(({ id }) => id));
+  const [visibleModels, setVisibleModels] = useState(
+    () => experiments.slice(0, 2).map(({ id }) => id),
+  );
   const [dates, setDates] = useState<[string | null, string | null]>([null, null]);
   const firstDate = forecasts[0].date;
   const lastDate = forecasts[forecasts.length - 1].date;

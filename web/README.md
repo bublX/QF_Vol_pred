@@ -1,8 +1,8 @@
 # MOEX Volatility Backtests
 
-The viewer compares held-out HAR and XGBoost forecasts for MOEX equities using
-the 5-minute presets. The Python CLI and YAML files are the experiment entry
-points. The browser reads a generated JSON snapshot.
+The viewer compares held-out HAR, XGBoost, Random Forest and LightGBM forecasts
+for MOEX equities using the 5-minute presets. The Python CLI and YAML files are
+the experiment entry points. The browser reads a generated JSON snapshot.
 
 ## Generate the snapshot
 
@@ -15,11 +15,11 @@ uv run python main.py --config configs/har_5m.yaml --stage process
 uv run python -m web.export_data
 ```
 
-The exporter runs both presets on the shared RV matrix, matches their held-out
+The exporter runs all four presets on the shared RV matrix, matches their held-out
 predictions by ticker and dates, and calculates metrics on the shared window.
 It writes `web/public/data/backtests.json`, which is ignored by Git. The chart
-date range controls the chart and CSV download. The comparison table uses the
-full shared test window for the selected ticker.
+date range controls the chart and CSV download. The comparison table ranks
+all four models on the full shared test window for the selected ticker.
 
 ## Run the viewer
 
@@ -37,7 +37,8 @@ Open the address printed by Vite. For a production build, run
 ## Manual browser check
 
 1. Open the viewer and confirm that SBER shows observed volatility, HAR and XGBoost.
-2. Switch ticker, hide one forecast, and narrow the chart date range. Confirm the
-   comparison table still shows the full shared test window for the new ticker.
+   Enable Random Forest and LightGBM and check that both forecast lines appear.
+2. Switch ticker, narrow the chart date range, and switch the ranking from RMSE
+   to QLIKE. Confirm the table ranks all four models on the full shared test window.
 3. Download the CSV and confirm that it contains the visible dates and forecast columns.
 4. Open the page at a narrow viewport and check the controls, chart and table.
