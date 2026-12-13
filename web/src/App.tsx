@@ -4,7 +4,7 @@ import { LanguageContext, useLocale } from "./locale";
 import { Alert, Container, Group, Loader, SegmentedControl, Stack, Tabs, Text, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { ForecastPanel } from "./ForecastPanel";
-import type { ChartDates } from "./ForecastPanel";
+import { selectedResults, type ChartDates } from "./metrics";
 import type { Metric } from "./comparison";
 import { ThemeToggle } from "./ThemeToggle";
 import { TickerHeatmap } from "./TickerHeatmap";
@@ -20,6 +20,8 @@ function Dashboard({ data }: { data: Backtests }) {
   const [view, setView] = useState<string | null>("detail");
   const [metric, setMetric] = useState<Metric>("RMSE");
   const [dates, setDates] = useState<ChartDates>([null, null]);
+
+  const selected = selectedResults(results, dates);
 
   function openTicker(value: string) {
     setTicker(value);
@@ -55,12 +57,14 @@ function Dashboard({ data }: { data: Backtests }) {
               experiments={data.experiments}
               forecasts={results.points}
             />
-            <ModelComparison
-              experiments={data.experiments}
-              results={results}
-              metric={metric}
-              onMetricChange={setMetric}
-            />
+            {selected && (
+              <ModelComparison
+                experiments={data.experiments}
+                results={selected}
+                metric={metric}
+                onMetricChange={setMetric}
+              />
+            )}
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="overview">

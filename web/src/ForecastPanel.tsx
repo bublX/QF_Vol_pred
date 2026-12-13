@@ -16,9 +16,8 @@ import { DatePickerInput } from "@mantine/dates";
 import { lazy, Suspense, useState } from "react";
 import type { ReactNode } from "react";
 import type { Experiment, Point } from "./backtests";
-import { forecastCsvUrl, forecastErrors } from "./forecastData";
-
-export type ChartDates = [string | null, string | null];
+import { forecastCsvUrl, forecastErrors, type ChartMode } from "./forecastData";
+import { inRange, rollingRmse, type ChartDates } from "./metrics";
 
 interface ForecastPanelProps {
   dates: ChartDates;
@@ -42,35 +41,41 @@ const ForecastChart = lazy(async () => ({ default: (await import("@mantine/chart
 export function ForecastPanel({
   ticker, tickers, onTickerChange, experiments, forecasts, dates, onDatesChange,
 }: ForecastPanelProps) {
-  const { t, language, formatDate, chartFormat } = useLocale();
+  const { t, language, formatDate, chartFormat, scoreFormat } = useLocale();
   const scheme = useComputedColorScheme("light");
   const modelColor = (id: string) => modelColors[id]?.[scheme] ?? "indigo.5";
   const [visibleModels, setVisibleModels] = useState(
     () => experiments.slice(0, 2).map(({ id }) => id),
   );
-  const [showErrors, setShowErrors] = useState(false);
+  const [mode, setMode] = useState<ChartMode>("forecasts");
+  const [days, setDays] = useState(22);
+  const showErrors = mode === "errors";
+  const rolling = mode === "rolling";
   const firstDate = forecasts[0].date;
   const lastDate = forecasts[forecasts.length - 1].date;
   const selectedModels = experiments.filter(({ id }) => visibleModels.includes(id));
-  const points = forecasts.filter(({ date }) =>
-    (!dates[0] || date >= dates[0]) && (!dates[1] || date <= dates[1]),
-  );
+  const points = inRange(forecasts, dates);
   const modelIds = selectedModels.map(({ id }) => id);
   const modelSeries = selectedModels.map(({ id, label }) => ({
-    name: id, label, color: modelColor(id), strokeDasharray: "5 3",
+    name: id, label, color: modelColor(id), strokeDasharray: rolling ? undefined : "5 3",
   }));
-  const series = showErrors ? modelSeries : [
+  const series = mode !== "forecasts" ? modelSeries : [
     { name: "actual", label: t.observed, color: scheme === "dark" ? "blue.3" : "indigo.9" },
     ...modelSeries,
   ];
-  const chartPoints = showErrors ? forecastErrors(points, modelIds) : points;
+  const chartPoints = rolling
+    ? inRange(rollingRmse(forecasts, modelIds, days), dates)
+    : showErrors ? forecastErrors(points, modelIds) : points;
   const canShowChart = chartPoints.length > 0 && series.length > 0;
-  const monthlyTicks = points.length > 120
-    ? points.map(({ date }) => date).filter((date, index, dates) =>
+  const monthlyTicks = chartPoints.length > 120
+    ? chartPoints.map(({ date }) => date).filter((date, index, dates) =>
         index === 0 || date.slice(0, 7) !== dates[index - 1].slice(0, 7),
       )
     : undefined;
-  const chartTitle = ticker + " · " + (showErrors ? t.errorTitle : t.forecastTitle);
+  const titles = { forecasts: t.forecastTitle, errors: t.errorTitle, rolling: t.rollingTitle };
+  const hints = { forecasts: t.volatility, errors: t.errorHelp, rolling: t.rollingHelp(days) };
+  const files = { forecasts: "backtest", errors: "forecast-errors", rolling: `rmse-${days}d` };
+  const chartTitle = ticker + " · " + titles[mode];
 
   return (
     <Paper className="panel" withBorder>
@@ -107,31 +112,26 @@ export function ForecastPanel({
         </Checkbox.Group>
       </div>
 
-      <Group justify="space-between" align="start" className="chart-heading">
-        <div>
-          <Title order={2}>{chartTitle}</Title>
-          <Text c="dimmed" size="sm" mt={5}>
-            {showErrors
-              ? t.errorHelp
-              : t.volatility}
-          </Text>
-        </div>
+      <div className="chart-heading">
+        <Title order={2}>{chartTitle}</Title>
         <Group gap="xs">
           <SegmentedControl
+            withItemsBorders={false}
             aria-label={t.chartView}
-            size="sm"
+            size="xs"
             data={[
-              { value: "Forecasts", label: t.forecasts },
-              { value: "Errors", label: t.errors },
+              { value: "forecasts", label: t.forecasts },
+              { value: "errors", label: t.errors },
+              { value: "rolling", label: t.rolling },
             ]}
-            value={showErrors ? "Errors" : "Forecasts"}
-            onChange={(value) => setShowErrors(value === "Errors")}
+            value={mode}
+            onChange={(value) => setMode(value as ChartMode)}
           />
           {canShowChart && (
             <Button
               component="a"
-              href={forecastCsvUrl(chartPoints, modelIds, showErrors)}
-              download={ticker.toLowerCase() + (showErrors ? "-forecast-errors.csv" : "-backtest.csv")}
+              href={forecastCsvUrl(chartPoints, modelIds, mode, days)}
+              download={`${ticker.toLowerCase()}-${files[mode]}.csv`}
               variant="default"
               size="sm"
             >
@@ -139,7 +139,22 @@ export function ForecastPanel({
             </Button>
           )}
         </Group>
-      </Group>
+        <Group className="chart-description" gap="xs">
+          {rolling && (
+            <SegmentedControl
+              withItemsBorders={false}
+              aria-label={t.rollingWindow}
+              size="xs"
+              data={["5", "22", "63"].map((value) => ({ value, label: t.days(value) }))}
+              value={String(days)}
+              onChange={(value) => setDays(Number(value))}
+            />
+          )}
+          <Text c="dimmed" size="sm" flex="1 1 260px">
+            {hints[mode]}
+          </Text>
+        </Group>
+      </div>
 
       {canShowChart ? (
         <Suspense fallback={<Group h={350} role="status"><Loader size="sm" />{t.loadingChart}</Group>}>
@@ -154,7 +169,8 @@ export function ForecastPanel({
             strokeWidth={2}
             withLegend
             withDots={chartPoints.length === 1}
-            valueFormatter={(value) => chartFormat.format(value) + (showErrors ? " " + t.pp : "%")}
+            valueFormatter={(value) => (rolling ? scoreFormat : chartFormat).format(value)
+              + (mode === "forecasts" ? "%" : " " + t.pp)}
             referenceLines={showErrors ? [{ y: 0, color: "gray.6", ifOverflow: "extendDomain" }] : undefined}
             xAxisProps={{
               ticks: monthlyTicks,
@@ -164,7 +180,7 @@ export function ForecastPanel({
             tooltipProps={{
               labelFormatter: (value: ReactNode) => typeof value === "string" ? formatDate(value) : value,
             }}
-            yAxisProps={{ width: showErrors ? 86 : 64 }}
+            yAxisProps={{ width: mode === "forecasts" ? 64 : 90 }}
             gridAxis="y"
           />
         </Suspense>
@@ -172,6 +188,8 @@ export function ForecastPanel({
         <Alert color="gray" title={t.noForecasts}>
           {t.chooseDates}
         </Alert>
+      ) : rolling && !chartPoints.length ? (
+        <Alert color="gray">{t.insufficientHistory(days)}</Alert>
       ) : (
         <Alert color="gray">{t.chooseModel}</Alert>
       )}

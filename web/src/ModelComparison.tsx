@@ -3,6 +3,7 @@ import { Group, Paper, Table, Text, Title } from "@mantine/core";
 import { MetricPicker } from "./MetricPicker";
 import type { MetricPickerProps } from "./MetricPicker";
 import type { Experiment, TickerResults } from "./backtests";
+import type { Metric } from "./comparison";
 
 interface ModelComparisonProps extends MetricPickerProps {
   experiments: Experiment[];
@@ -12,11 +13,24 @@ interface ModelComparisonProps extends MetricPickerProps {
 export function ModelComparison({
   experiments, results, metric, onMetricChange,
 }: ModelComparisonProps) {
-  const { t, formatDate, scoreFormat, improvementFormat } = useLocale();
+  const { t, language, formatDate, scoreFormat, improvementFormat } = useLocale();
   const firstDate = results.points[0].date;
   const lastDate = results.points[results.points.length - 1].date;
   const baselineRmse = results.metrics.persistence?.RMSE;
   const hasBaseline = baselineRmse !== undefined;
+  function columnFormat(key: Metric) {
+    const scores = new Set(experiments.map(({ id }) => results.metrics[id][key]));
+    let format = scoreFormat;
+    for (let digits = 4; digits <= 6; digits++) {
+      if (new Set([...scores].map(format.format)).size === scores.size) break;
+      format = new Intl.NumberFormat(language, {
+        minimumFractionDigits: digits, maximumFractionDigits: digits,
+      });
+    }
+    return format;
+  }
+  const rmseFormat = columnFormat("RMSE");
+  const qlikeFormat = columnFormat("QLIKE");
   const rankedExperiments = [...experiments].sort(
     (left, right) => results.metrics[left.id][metric] - results.metrics[right.id][metric],
   );
@@ -64,9 +78,9 @@ export function ModelComparison({
                     {experiment.validationEnd ? formatDate(experiment.validationEnd) : "—"}
                     {experiment.refit && <Text size="xs" c="dimmed">{t.refit}</Text>}
                   </Table.Td>
-                  <Table.Td>{scoreFormat.format(RMSE)}</Table.Td>
+                  <Table.Td>{rmseFormat.format(RMSE)}</Table.Td>
                   {hasBaseline && <Table.Td>{improvement}</Table.Td>}
-                  <Table.Td>{scoreFormat.format(QLIKE)}</Table.Td>
+                  <Table.Td>{qlikeFormat.format(QLIKE)}</Table.Td>
                 </Table.Tr>
               );
             })}

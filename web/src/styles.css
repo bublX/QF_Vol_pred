@@ -114,7 +114,15 @@ body {
 }
 
 .chart-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 6px 16px;
   margin: 20px 0;
+}
+
+.chart-description {
+  grid-column: 1 / -1;
 }
 
 .forecast-chart {
@@ -132,6 +140,13 @@ body {
 
 .panel td {
   font-size: 0.9375rem;
+}
+
+@media (max-width: 800px) {
+  .chart-heading {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
 }
 
 @media (max-width: 730px) {
