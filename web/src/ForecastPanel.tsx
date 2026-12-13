@@ -5,6 +5,7 @@ import {
   Group,
   Loader,
   Paper,
+  SegmentedControl,
   Select,
   Text,
   Title,
@@ -14,6 +15,7 @@ import { lazy, Suspense, useState } from "react";
 import type { ReactNode } from "react";
 import { formatDate } from "./backtests";
 import type { Experiment, Point } from "./backtests";
+import { forecastCsvUrl, forecastErrors } from "./forecastData";
 
 interface ForecastPanelProps {
   ticker: string;
@@ -28,20 +30,12 @@ const modelColors: Record<string, string> = {
   xgb: "teal.7",
   rf: "orange.8",
   lgbm: "pink.7",
+  persistence: "gray.7",
 };
 const ForecastChart = lazy(async () => ({ default: (await import("@mantine/charts")).LineChart }));
 
 function modelColor(id: string) {
   return modelColors[id] ?? "indigo.6";
-}
-
-function csvUrl(points: Point[], experiments: Experiment[]) {
-  const columns = ["date", "featureDate", "actual", ...experiments.map(({ id }) => id)];
-  const lines = [
-    columns.join(","),
-    ...points.map((point) => columns.map((column) => point[column]).join(",")),
-  ];
-  return "data:text/csv;charset=utf-8," + encodeURIComponent(lines.join("\n") + "\n");
 }
 
 export function ForecastPanel({
@@ -51,12 +45,24 @@ export function ForecastPanel({
     () => experiments.slice(0, 2).map(({ id }) => id),
   );
   const [dates, setDates] = useState<[string | null, string | null]>([null, null]);
+  const [showErrors, setShowErrors] = useState(false);
   const firstDate = forecasts[0].date;
   const lastDate = forecasts[forecasts.length - 1].date;
   const selectedModels = experiments.filter(({ id }) => visibleModels.includes(id));
   const points = forecasts.filter(({ date }) =>
     (!dates[0] || date >= dates[0]) && (!dates[1] || date <= dates[1]),
   );
+  const modelIds = selectedModels.map(({ id }) => id);
+  const modelSeries = selectedModels.map(({ id, label }) => ({
+    name: id, label, color: modelColor(id), strokeDasharray: "5 3",
+  }));
+  const series = showErrors ? modelSeries : [
+    { name: "actual", label: "Observed", color: "indigo.9" },
+    ...modelSeries,
+  ];
+  const chartPoints = showErrors ? forecastErrors(points, modelIds) : points;
+  const canShowChart = chartPoints.length > 0 && series.length > 0;
+  const chartTitle = ticker + (showErrors ? " forecast errors" : " observed vs. forecast");
 
   return (
     <Paper className="panel" withBorder>
@@ -96,41 +102,50 @@ export function ForecastPanel({
 
       <Group justify="space-between" align="start" className="chart-heading">
         <div>
-          <Title order={2}>{ticker} observed vs. forecast</Title>
-          <Text c="dimmed" size="sm" mt={5}>Realized volatility (√RV, %)</Text>
+          <Title order={2}>{chartTitle}</Title>
+          <Text c="dimmed" size="sm" mt={5}>
+            {showErrors
+              ? "Forecast minus observed volatility (pp). Positive values mean overprediction."
+              : "Realized volatility (√RV, %)"}
+          </Text>
         </div>
-        {points.length > 0 && (
-          <Button
-            component="a"
-            href={csvUrl(points, selectedModels)}
-            download={ticker.toLowerCase() + "-backtest.csv"}
-            variant="default"
+        <Group gap="xs">
+          <SegmentedControl
+            aria-label="Chart view"
             size="sm"
-          >
-            Download CSV
-          </Button>
-        )}
+            data={["Forecasts", "Errors"]}
+            value={showErrors ? "Errors" : "Forecasts"}
+            onChange={(value) => setShowErrors(value === "Errors")}
+          />
+          {canShowChart && (
+            <Button
+              component="a"
+              href={forecastCsvUrl(chartPoints, modelIds, showErrors)}
+              download={ticker.toLowerCase() + (showErrors ? "-forecast-errors.csv" : "-backtest.csv")}
+              variant="default"
+              size="sm"
+            >
+              Download CSV
+            </Button>
+          )}
+        </Group>
       </Group>
 
-      {points.length > 0 ? (
+      {canShowChart ? (
         <Suspense fallback={<Group h={350} role="status"><Loader size="sm" />Loading chart</Group>}>
           <ForecastChart
             className="forecast-chart"
-            aria-label={ticker + " observed and forecast volatility by target date"}
+            aria-label={chartTitle + " by target date"}
             h={350}
-            data={points}
+            data={chartPoints}
             dataKey="date"
-            series={[
-              { name: "actual", label: "Observed", color: "indigo.9" },
-              ...selectedModels.map(({ id, label }) => ({
-                name: id, label, color: modelColor(id), strokeDasharray: "5 3",
-              })),
-            ]}
+            series={series}
             curveType="linear"
             strokeWidth={2}
             withLegend
-            withDots={points.length === 1}
-            valueFormatter={(value) => value.toFixed(2) + "%"}
+            withDots={chartPoints.length === 1}
+            valueFormatter={(value) => value.toFixed(2) + (showErrors ? " pp" : "%")}
+            referenceLines={showErrors ? [{ y: 0, color: "gray.6", ifOverflow: "extendDomain" }] : undefined}
             xAxisProps={{ tickFormatter: (value: string) => formatDate(value, "short"), minTickGap: 32 }}
             tooltipProps={{
               labelFormatter: (value: ReactNode) => typeof value === "string" ? formatDate(value) : value,
@@ -138,10 +153,12 @@ export function ForecastPanel({
             gridAxis="y"
           />
         </Suspense>
-      ) : (
+      ) : points.length === 0 ? (
         <Alert color="gray" title="No forecasts in this date range">
           Choose a range with trading observations or clear the date filter.
         </Alert>
+      ) : (
+        <Alert color="gray">Select at least one model to see its forecast errors.</Alert>
       )}
     </Paper>
   );

@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 import pandas as pd
 
 from source.config import load_config
@@ -22,13 +23,17 @@ DEMO_EXPERIMENTS = {
 
 def export_data() -> Path:
     """Запустить эксперименты и сохранить общий тестовый период в JSON."""
+    configs = {
+        preset: load_config(ROOT / f"configs/{preset}.yaml")
+        for preset in DEMO_EXPERIMENTS
+    }
     experiments = []
     tables = []
     with TemporaryDirectory(prefix="qf-web-results-") as workdir:
         scratch = Path(workdir)
         for preset, label in DEMO_EXPERIMENTS.items():
             preset_path = f"configs/{preset}.yaml"
-            config = load_config(ROOT / preset_path)
+            config = configs[preset]
             model = config.model.name
             assert model is not None
             config = replace(config, output=replace(config.output, reports_dir=str(scratch)))
@@ -61,9 +66,24 @@ def export_data() -> Path:
     if common.empty:
         raise ValueError("У экспериментов нет общих тестовых наблюдений")
 
+    har_config = configs["har_5m"]
+    rv_path = Path(har_config.processing.processed_dir) / "rv_matrix.csv"
+    rv = pd.read_csv(rv_path, index_col="date")
+    experiments.append({
+        "id": "persistence",
+        "label": "Persistence",
+        "preset": None,
+        "barMinutes": har_config.data.interval,
+        "trainEnd": None,
+        "validationEnd": None,
+        "refit": False,
+    })
+
     ticker_results = {}
     metrics = MetricsCalculator(["RMSE", "QLIKE"])
     for ticker, rows in common.sort_values("target_date").groupby("ticker"):
+        origin_rv = rv.loc[rows["feature_date"], f"{ticker}_RV"].to_numpy()
+        rows = rows.assign(persistence=np.sqrt(origin_rv))
         ticker_results[ticker] = {
             "metrics": {
                 exp["id"]: metrics.calculate(rows["actual"].values, rows[exp["id"]].values)

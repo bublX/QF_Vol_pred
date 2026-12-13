@@ -1,9 +1,9 @@
 export interface Experiment {
   id: string;
   label: string;
-  preset: string;
+  preset: string | null;
   barMinutes: number;
-  trainEnd: string;
+  trainEnd: string | null;
   validationEnd: string | null;
   refit: boolean;
 }
