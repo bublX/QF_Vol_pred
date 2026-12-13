@@ -1,10 +1,12 @@
+from zipfile import ZipFile
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from source.config import load_config
 from source.models.registry import get_model
-from source.run import load, process, run
+from source.run import load, prepare, process, run
 
 
 @pytest.fixture
@@ -164,6 +166,47 @@ def test_train_without_processed_data_suggests_process(tmp_path):
         run(_write_experiment(tmp_path))
     assert "--stage process" in str(error.value)
     assert "--stage load" not in str(error.value)
+
+
+@pytest.mark.parametrize("stage", [prepare, process, run])
+@pytest.mark.parametrize("pointer_present", [True, False])
+def test_missing_lfs_data_suggests_pull(tmp_path, monkeypatch, stage, pointer_present):
+    config = _write_experiment(tmp_path)
+    raw_path = tmp_path / "raw" / "all_prices.csv"
+    monkeypatch.setattr("source.run.BUNDLED_RAW_CSV", raw_path)
+    if pointer_present:
+        raw_path.parent.mkdir()
+        raw_path.write_text(
+            "version https://git-lfs.github.com/spec/v1\n"
+            f"oid sha256:{'a' * 64}\n"
+            "size 1024\n"
+        )
+
+    with pytest.raises(FileNotFoundError, match="git lfs pull"):
+        stage(config)
+
+
+def test_load_refuses_to_overwrite_lfs_dataset(tmp_path, monkeypatch):
+    raw_path = tmp_path / "raw" / "all_prices.csv"
+    monkeypatch.setattr("source.run.BUNDLED_RAW_CSV", raw_path)
+    monkeypatch.setattr(
+        "source.run.DataLoader", lambda **kwargs: pytest.fail("Запущена загрузка")
+    )
+
+    with pytest.raises(FileExistsError, match="Git LFS"):
+        load(_write_experiment(tmp_path))
+
+
+def test_prepare_extracts_custom_archive(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    archive_path = tmp_path / "custom.zip"
+    csv_contents = "date,AAA_close,BBB_close\n2024-01-02 10:00:59,100,200\n"
+    with ZipFile(archive_path, "w") as archive:
+        archive.writestr("all_prices.csv", csv_contents)
+
+    prepare(_write_experiment(tmp_path, f", archive_path: {archive_path}"))
+
+    assert (tmp_path / "raw" / "all_prices.csv").read_text() == csv_contents
 
 
 def test_load_passes_config_to_data_loader(tmp_path, monkeypatch):

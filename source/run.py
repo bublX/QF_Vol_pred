@@ -20,11 +20,33 @@ from source.utils.logger import Logger
 from source.utils.metrics import MetricsCalculator
 
 COMMAND = "uv run python main.py --config <конфиг>"
+BUNDLED_RAW_CSV = Path(__file__).resolve().parents[1] / "data/raw/prices_1m_2014_2025.csv"
+LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
+
+
+def _raw_data_hint(raw_path: Path, archive_path: str | None) -> str | None:
+    """Вернуть команду для получения отсутствующего CSV."""
+    try:
+        with raw_path.open("rb") as file:
+            if file.read(len(LFS_POINTER_PREFIX)) == LFS_POINTER_PREFIX:
+                return "git lfs pull"
+    except FileNotFoundError:
+        if raw_path.resolve() == BUNDLED_RAW_CSV:
+            return "git lfs pull"
+        stage = "prepare" if archive_path is not None else "load"
+        return f"{COMMAND} --stage {stage}"
+    return None
+
+
+def _require_raw_data(raw_path: Path, archive_path: str | None) -> None:
+    """Проверить наличие CSV перед чтением цен."""
+    if hint := _raw_data_hint(raw_path, archive_path):
+        raise FileNotFoundError(f"Нет сырых данных: {raw_path}. Выполните: {hint}")
 
 
 def prepare(config: Config) -> None:
     """
-    Подготовить CSV из архива данных.
+    Проверить CSV или распаковать настроенный локальный архив.
 
     Parameters
     ----------
@@ -32,9 +54,12 @@ def prepare(config: Config) -> None:
         Конфиг эксперимента
     """
     data_cfg = config.data
+    raw_path = Path(data_cfg.raw_dir) / data_cfg.raw_file
+    if data_cfg.archive_path is None or raw_path.resolve() == BUNDLED_RAW_CSV:
+        _require_raw_data(raw_path, data_cfg.archive_path)
     preparer = DatasetPreparer(
         archive_path=data_cfg.archive_path,
-        output_path=Path(data_cfg.raw_dir) / data_cfg.raw_file,
+        output_path=raw_path,
         tickers=data_cfg.tickers,
     )
     path = preparer.prepare()
@@ -57,6 +82,12 @@ def load(config: Config) -> None:
     """
 
     data_cfg = config.data
+    raw_path = Path(data_cfg.raw_dir) / data_cfg.raw_file
+    if raw_path.resolve() == BUNDLED_RAW_CSV:
+        raise FileExistsError(
+            f"Путь {raw_path} зарезервирован для набора из Git LFS. "
+            "Укажите отдельный data.raw_dir или data.raw_file для загрузки."
+        )
     loader = DataLoader(
         tickers=data_cfg.tickers,
         start_year=data_cfg.start_year,
@@ -86,10 +117,7 @@ def process(config: Config) -> None:
     """
 
     raw_path = Path(config.data.raw_dir) / config.data.raw_file
-    if not raw_path.exists():
-        raise FileNotFoundError(
-            f"Нет сырых данных: {raw_path}. Сначала загрузите их: {COMMAND} --stage load"
-        )
+    _require_raw_data(raw_path, config.data.archive_path)
 
     proc_cfg = config.processing
     steps = [get_step(item["name"], item.get("params")) for item in proc_cfg.steps]
@@ -146,8 +174,8 @@ def run(config: Config) -> pd.DataFrame:
     if not rv_path.exists():
         raw_path = Path(config.data.raw_dir) / config.data.raw_file
         hint = f"{COMMAND} --stage process"
-        if not raw_path.exists():
-            hint = f"{COMMAND} --stage load, затем {hint}"
+        if raw_hint := _raw_data_hint(raw_path, config.data.archive_path):
+            hint = f"{raw_hint}, затем {hint}"
         raise FileNotFoundError(
             f"Нет обработанных данных: {rv_path}. Сначала выполните: {hint}"
         )
@@ -252,7 +280,7 @@ def main() -> None:
     """
     Точка входа (вызывается из main.py): uv run python main.py --config configs/<name>.yaml [--stage ...]
 
-    Этапы: prepare — подготовка CSV из архива, load — загрузка с MOEX,
+    Этапы: prepare — проверка CSV или распаковка локального ZIP, load — загрузка с MOEX,
     process — обработка цен и расчёт RV, train — обучение (по умолчанию).
     """
 
@@ -274,7 +302,7 @@ def main() -> None:
     stages = {"prepare": prepare, "load": load, "process": process, "train": run}
     try:
         stages[args.stage](config)
-    except FileNotFoundError as error:
+    except (FileNotFoundError, FileExistsError) as error:
         sys.exit(f"Ошибка: {error}")
 
 
