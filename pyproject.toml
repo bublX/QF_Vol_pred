@@ -21,6 +21,7 @@ dependencies = [
 dev = [
     "ipykernel>=7.4.0",
     "nbstripout>=0.9.1",
+    "pandas-stubs>=3.1.2.261202",
     "pytest>=9.1.1",
     "ruff>=0.17.3",
 ]

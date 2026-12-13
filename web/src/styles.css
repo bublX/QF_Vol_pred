@@ -1,0 +1,235 @@
+:root {
+  --page-bg: #f3f5fa;
+  --page-text: #17213a;
+  --rank-1: #384ba6;
+  --rank-2: #b6c4fa;
+  --rank-3: #d3dcfc;
+  --rank-4: #e6ebff;
+  --rank-5: #f3f5fa;
+  --winner-text: white;
+  background: var(--page-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+[data-mantine-color-scheme="dark"] {
+  --page-bg: var(--mantine-color-dark-8);
+  --page-text: var(--mantine-color-dark-0);
+  --rank-1: #a6b5ff;
+  --rank-2: #425491;
+  --rank-3: #343f70;
+  --rank-4: #293455;
+  --rank-5: var(--mantine-color-dark-6);
+  --winner-text: #10152a;
+}
+
+body {
+  background: var(--page-bg);
+  color: var(--page-text);
+}
+
+.masthead {
+  background: #171e39;
+  color: #fff;
+  border-bottom: 3px solid #5765cd;
+}
+
+.masthead-content {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 23px;
+  height: 23px;
+  flex: none;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #a5b0ff 28%, #7485ed 28% 52%, #4557b9 52%);
+}
+
+.page {
+  padding-top: clamp(24px, 5vw, 52px);
+  padding-bottom: 56px;
+}
+
+.page-intro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-intro h1 {
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.page .mantine-Tabs-list {
+  gap: 24px;
+}
+
+.page .mantine-Tabs-tab {
+  padding-inline: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.bar-interval {
+  color: #3d4a91;
+  background: #e8ecff;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.panel {
+  padding: clamp(14px, 3vw, 28px);
+  border-radius: 12px;
+  border-color: #dde3ee;
+  box-shadow: 0 3px 12px rgb(23 33 58 / 4%);
+}
+
+.panel h2 {
+  font-size: clamp(1.375rem, 3vw, 1.625rem);
+  letter-spacing: -0.015em;
+}
+
+.chart-controls {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) minmax(220px, 300px) 1fr;
+  align-items: start;
+  gap: 16px 22px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e8edf5;
+}
+
+.model-options {
+  min-height: 36px;
+}
+
+.chart-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 20px 0;
+}
+
+.chart-description {
+  grid-column: 1 / -1;
+}
+
+.forecast-chart {
+  min-width: 0;
+}
+
+.panel th {
+  font-weight: 600;
+}
+
+.panel td,
+.forecast-chart {
+  font-variant-numeric: tabular-nums;
+}
+
+.panel td {
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 800px) {
+  .chart-heading {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+}
+
+@media (max-width: 730px) {
+  .chart-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .chart-controls > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 450px) {
+  .chart-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+[data-mantine-color-scheme="dark"] .bar-interval {
+  color: #c1ccff;
+  background: #27335a;
+}
+
+[data-mantine-color-scheme="dark"] .panel,
+[data-mantine-color-scheme="dark"] .chart-controls {
+  border-color: var(--mantine-color-dark-5);
+}
+
+@media (max-width: 380px) {
+  .masthead-content {
+    gap: 6px;
+  }
+
+  .brand-mark {
+    display: none;
+  }
+}
+
+.heatmap {
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+
+.heatmap tr {
+  border: 0;
+}
+
+.heatmap th:not(:first-child),
+.heatmap td {
+  text-align: center;
+}
+
+.heatmap th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--mantine-color-body);
+  z-index: 1;
+}
+
+.heatmap tbody td {
+  border-radius: 5px;
+  background: var(--rank-5);
+  color: var(--page-text);
+}
+
+.heatmap td[data-rank="1"] {
+  background: var(--rank-1);
+  color: var(--winner-text);
+  font-weight: 700;
+}
+
+.heatmap td[data-rank="2"] {
+  background: var(--rank-2);
+}
+
+.heatmap td[data-rank="3"] {
+  background: var(--rank-3);
+}
+
+.heatmap td[data-rank="4"] {
+  background: var(--rank-4);
+}
+
+.heatmap tfoot {
+  font-weight: 700;
+}
