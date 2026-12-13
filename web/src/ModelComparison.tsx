@@ -1,64 +1,48 @@
-import { Group, Paper, SegmentedControl, Table, Text, Title } from "@mantine/core";
-import { useState } from "react";
-import { formatDate } from "./backtests";
+import { useLocale } from "./locale";
+import { Group, Paper, Table, Text, Title } from "@mantine/core";
+import { MetricPicker } from "./MetricPicker";
+import type { MetricPickerProps } from "./MetricPicker";
 import type { Experiment, TickerResults } from "./backtests";
 
-interface ModelComparisonProps {
+interface ModelComparisonProps extends MetricPickerProps {
   experiments: Experiment[];
   results: TickerResults;
 }
 
-const scoreFormat = new Intl.NumberFormat("en", {
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 3,
-});
-const improvementFormat = new Intl.NumberFormat("en", {
-  style: "percent",
-  maximumFractionDigits: 1,
-  signDisplay: "exceptZero",
-});
-
-export function ModelComparison({ experiments, results }: ModelComparisonProps) {
-  const [rankBy, setRankBy] = useState<"RMSE" | "QLIKE">("RMSE");
+export function ModelComparison({
+  experiments, results, metric, onMetricChange,
+}: ModelComparisonProps) {
+  const { t, formatDate, scoreFormat, improvementFormat } = useLocale();
   const firstDate = results.points[0].date;
   const lastDate = results.points[results.points.length - 1].date;
   const baselineRmse = results.metrics.persistence?.RMSE;
   const hasBaseline = baselineRmse !== undefined;
   const rankedExperiments = [...experiments].sort(
-    (left, right) => results.metrics[left.id][rankBy] - results.metrics[right.id][rankBy],
+    (left, right) => results.metrics[left.id][metric] - results.metrics[right.id][metric],
   );
 
   return (
     <Paper className="panel" withBorder>
       <Group justify="space-between" align="start">
         <div>
-          <Title order={2}>Model comparison</Title>
+          <Title order={2}>{t.comparison}</Title>
           <Text c="dimmed" size="sm" mt={5}>
-            Shared test window · {formatDate(firstDate)} – {formatDate(lastDate)}
-            {" · "}{results.points.length} observations
+            {t.window} · {formatDate(firstDate)} – {formatDate(lastDate)}
+            {" · "}{t.observations(results.points.length)}
           </Text>
         </div>
-        <Group gap="xs">
-          <Text size="sm" c="dimmed">Rank by</Text>
-          <SegmentedControl
-            aria-label="Rank models by"
-            size="sm"
-            data={["RMSE", "QLIKE"]}
-            value={rankBy}
-            onChange={(value) => setRankBy(value === "QLIKE" ? "QLIKE" : "RMSE")}
-          />
-        </Group>
+        <MetricPicker metric={metric} onMetricChange={onMetricChange} />
       </Group>
       <Table.ScrollContainer minWidth={hasBaseline ? 730 : 610} mt="md">
         <Table verticalSpacing="sm" highlightOnHover>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Model</Table.Th>
-              <Table.Th>Training cutoff</Table.Th>
-              <Table.Th>Validation cutoff</Table.Th>
-              <Table.Th aria-sort={rankBy === "RMSE" ? "ascending" : undefined}>RMSE (pp)</Table.Th>
-              {hasBaseline && <Table.Th>RMSE improvement</Table.Th>}
-              <Table.Th aria-sort={rankBy === "QLIKE" ? "ascending" : undefined}>QLIKE</Table.Th>
+              <Table.Th>{t.model}</Table.Th>
+              <Table.Th>{t.training}</Table.Th>
+              <Table.Th>{t.validation}</Table.Th>
+              <Table.Th aria-sort={metric === "RMSE" ? "ascending" : undefined}>RMSE ({t.pp})</Table.Th>
+              {hasBaseline && <Table.Th>{t.improvement}</Table.Th>}
+              <Table.Th aria-sort={metric === "QLIKE" ? "ascending" : undefined}>QLIKE</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -73,12 +57,12 @@ export function ModelComparison({ experiments, results }: ModelComparisonProps) 
                 <Table.Tr key={experiment.id}>
                   <Table.Th scope="row">
                     <Text fw={700} size="sm">{experiment.label}</Text>
-                    <Text size="xs" c="dimmed">{experiment.preset ?? "Latest observed volatility"}</Text>
+                    <Text size="xs" c="dimmed">{experiment.preset ?? t.latest}</Text>
                   </Table.Th>
                   <Table.Td>{experiment.trainEnd ? formatDate(experiment.trainEnd) : "—"}</Table.Td>
                   <Table.Td>
                     {experiment.validationEnd ? formatDate(experiment.validationEnd) : "—"}
-                    {experiment.refit && <Text size="xs" c="dimmed">Refit through validation</Text>}
+                    {experiment.refit && <Text size="xs" c="dimmed">{t.refit}</Text>}
                   </Table.Td>
                   <Table.Td>{scoreFormat.format(RMSE)}</Table.Td>
                   {hasBaseline && <Table.Td>{improvement}</Table.Td>}
@@ -90,9 +74,9 @@ export function ModelComparison({ experiments, results }: ModelComparisonProps) 
         </Table>
       </Table.ScrollContainer>
       <Text c="dimmed" size="sm" mt="md">
-        Cutoffs use the forecast origin. The chart dates show the next observed trading day.
-        {" "}QLIKE heavily penalizes zero or negative forecasts.
-        {hasBaseline && " Positive RMSE improvement means a lower error than persistence."}
+        {t.cutoffs}
+        {" "}{t.penalty}
+        {hasBaseline && " " + t.baseline}
       </Text>
     </Paper>
   );

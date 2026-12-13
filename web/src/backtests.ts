@@ -25,24 +25,6 @@ export interface Backtests {
   tickers: Record<string, TickerResults>;
 }
 
-const dateFormats = {
-  short: new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }),
-  full: new Intl.DateTimeFormat("en", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }),
-};
-
-export function formatDate(value: string, style: keyof typeof dateFormats = "full") {
-  return dateFormats[style].format(new Date(value + "T00:00:00Z"));
-}
-
 export async function loadBacktests(signal: AbortSignal): Promise<Backtests> {
   const response = await fetch(import.meta.env.BASE_URL + "data/backtests.json", { signal });
   if (!response.ok) throw new Error("Missing backtest data");

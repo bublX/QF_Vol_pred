@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import {
   Alert,
   Button,
@@ -9,15 +10,19 @@ import {
   Select,
   Text,
   Title,
+  useComputedColorScheme,
 } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { lazy, Suspense, useState } from "react";
 import type { ReactNode } from "react";
-import { formatDate } from "./backtests";
 import type { Experiment, Point } from "./backtests";
 import { forecastCsvUrl, forecastErrors } from "./forecastData";
 
+export type ChartDates = [string | null, string | null];
+
 interface ForecastPanelProps {
+  dates: ChartDates;
+  onDatesChange: (dates: ChartDates) => void;
   ticker: string;
   tickers: string[];
   onTickerChange: (ticker: string) => void;
@@ -25,26 +30,24 @@ interface ForecastPanelProps {
   forecasts: Point[];
 }
 
-const modelColors: Record<string, string> = {
-  har: "violet.7",
-  xgb: "teal.7",
-  rf: "orange.8",
-  lgbm: "pink.7",
-  persistence: "gray.7",
+const modelColors: Record<string, { light: string; dark: string }> = {
+  har: { light: "violet.7", dark: "violet.3" },
+  xgb: { light: "teal.7", dark: "teal.3" },
+  rf: { light: "orange.8", dark: "orange.4" },
+  lgbm: { light: "pink.7", dark: "pink.4" },
+  persistence: { light: "gray.7", dark: "gray.5" },
 };
 const ForecastChart = lazy(async () => ({ default: (await import("@mantine/charts")).LineChart }));
 
-function modelColor(id: string) {
-  return modelColors[id] ?? "indigo.6";
-}
-
 export function ForecastPanel({
-  ticker, tickers, onTickerChange, experiments, forecasts,
+  ticker, tickers, onTickerChange, experiments, forecasts, dates, onDatesChange,
 }: ForecastPanelProps) {
+  const { t, language, formatDate, chartFormat } = useLocale();
+  const scheme = useComputedColorScheme("light");
+  const modelColor = (id: string) => modelColors[id]?.[scheme] ?? "indigo.5";
   const [visibleModels, setVisibleModels] = useState(
     () => experiments.slice(0, 2).map(({ id }) => id),
   );
-  const [dates, setDates] = useState<[string | null, string | null]>([null, null]);
   const [showErrors, setShowErrors] = useState(false);
   const firstDate = forecasts[0].date;
   const lastDate = forecasts[forecasts.length - 1].date;
@@ -57,44 +60,48 @@ export function ForecastPanel({
     name: id, label, color: modelColor(id), strokeDasharray: "5 3",
   }));
   const series = showErrors ? modelSeries : [
-    { name: "actual", label: "Observed", color: "indigo.9" },
+    { name: "actual", label: t.observed, color: scheme === "dark" ? "blue.3" : "indigo.9" },
     ...modelSeries,
   ];
   const chartPoints = showErrors ? forecastErrors(points, modelIds) : points;
   const canShowChart = chartPoints.length > 0 && series.length > 0;
-  const chartTitle = ticker + (showErrors ? " forecast errors" : " observed vs. forecast");
+  const monthlyTicks = points.length > 120
+    ? points.map(({ date }) => date).filter((date, index, dates) =>
+        index === 0 || date.slice(0, 7) !== dates[index - 1].slice(0, 7),
+      )
+    : undefined;
+  const chartTitle = ticker + " · " + (showErrors ? t.errorTitle : t.forecastTitle);
 
   return (
     <Paper className="panel" withBorder>
       <div className="chart-controls">
         <Select
-          label="Ticker"
+          label={t.ticker}
           data={tickers}
           value={ticker}
           allowDeselect={false}
           onChange={(value) => {
-            if (value) {
-              onTickerChange(value);
-              setDates([null, null]);
-            }
+            if (value) onTickerChange(value);
           }}
         />
         <DatePickerInput
-          label="Chart date range"
-          placeholder="Full test period"
+          label={t.range}
+          placeholder={t.period}
           type="range"
           value={dates}
-          onChange={setDates}
+          onChange={onDatesChange}
           minDate={firstDate}
           maxDate={lastDate}
           valueFormat="DD MMM YYYY"
+          locale={language}
+          clearButtonProps={{ "aria-label": t.clear }}
           allowSingleDateInRange
           clearable
         />
-        <Checkbox.Group label="Forecast overlays" value={visibleModels} onChange={setVisibleModels}>
+        <Checkbox.Group label={t.overlays} value={visibleModels} onChange={setVisibleModels}>
           <Group gap="md" className="model-options">
             {experiments.map(({ id, label }) => (
-              <Checkbox key={id} value={id} label={label} color={modelColor(id)} />
+              <Checkbox key={id} value={id} label={label} color={modelColor(id)} autoContrast />
             ))}
           </Group>
         </Checkbox.Group>
@@ -105,15 +112,18 @@ export function ForecastPanel({
           <Title order={2}>{chartTitle}</Title>
           <Text c="dimmed" size="sm" mt={5}>
             {showErrors
-              ? "Forecast minus observed volatility (pp). Positive values mean overprediction."
-              : "Realized volatility (√RV, %)"}
+              ? t.errorHelp
+              : t.volatility}
           </Text>
         </div>
         <Group gap="xs">
           <SegmentedControl
-            aria-label="Chart view"
+            aria-label={t.chartView}
             size="sm"
-            data={["Forecasts", "Errors"]}
+            data={[
+              { value: "Forecasts", label: t.forecasts },
+              { value: "Errors", label: t.errors },
+            ]}
             value={showErrors ? "Errors" : "Forecasts"}
             onChange={(value) => setShowErrors(value === "Errors")}
           />
@@ -125,17 +135,17 @@ export function ForecastPanel({
               variant="default"
               size="sm"
             >
-              Download CSV
+              {t.download}
             </Button>
           )}
         </Group>
       </Group>
 
       {canShowChart ? (
-        <Suspense fallback={<Group h={350} role="status"><Loader size="sm" />Loading chart</Group>}>
+        <Suspense fallback={<Group h={350} role="status"><Loader size="sm" />{t.loadingChart}</Group>}>
           <ForecastChart
             className="forecast-chart"
-            aria-label={chartTitle + " by target date"}
+            aria-label={chartTitle + " " + t.byDate}
             h={350}
             data={chartPoints}
             dataKey="date"
@@ -144,21 +154,26 @@ export function ForecastPanel({
             strokeWidth={2}
             withLegend
             withDots={chartPoints.length === 1}
-            valueFormatter={(value) => value.toFixed(2) + (showErrors ? " pp" : "%")}
+            valueFormatter={(value) => chartFormat.format(value) + (showErrors ? " " + t.pp : "%")}
             referenceLines={showErrors ? [{ y: 0, color: "gray.6", ifOverflow: "extendDomain" }] : undefined}
-            xAxisProps={{ tickFormatter: (value: string) => formatDate(value, "short"), minTickGap: 32 }}
+            xAxisProps={{
+              ticks: monthlyTicks,
+              tickFormatter: (value: string) => formatDate(value, monthlyTicks ? "month" : "short"),
+              minTickGap: 36,
+            }}
             tooltipProps={{
               labelFormatter: (value: ReactNode) => typeof value === "string" ? formatDate(value) : value,
             }}
+            yAxisProps={{ width: showErrors ? 86 : 64 }}
             gridAxis="y"
           />
         </Suspense>
       ) : points.length === 0 ? (
-        <Alert color="gray" title="No forecasts in this date range">
-          Choose a range with trading observations or clear the date filter.
+        <Alert color="gray" title={t.noForecasts}>
+          {t.chooseDates}
         </Alert>
       ) : (
-        <Alert color="gray">Select at least one model to see its forecast errors.</Alert>
+        <Alert color="gray">{t.chooseModel}</Alert>
       )}
     </Paper>
   );
